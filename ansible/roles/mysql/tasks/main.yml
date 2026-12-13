@@ -1,0 +1,37 @@
+# Installs MariaDB (update_cache refreshes the package list first)
+- name: Installer MariaDB
+  apt:
+    name: mariadb-server
+    state: present
+    update_cache: true
+
+# Sends the listening config; if it changes, triggers the restart
+- name: Configurer l'ecoute reseau
+  template:
+    src: 99-siteA.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/99-siteA.cnf
+    mode: "0644"
+  notify: Redemarrer MariaDB
+
+# Starts MariaDB and enables it at boot
+- name: Demarrer MariaDB
+  service:
+    name: mariadb
+    state: started
+    enabled: true
+
+# Applies the new config right away (before creating the database)
+- name: Appliquer la config maintenant
+  meta: flush_handlers
+
+# Sends the SQL script to the VM (readable by root only: it contains the password)
+- name: Copier le script SQL
+  template:
+    src: init.sql.j2
+    dest: /root/init.sql
+    mode: "0600"
+
+# Runs the script as root (local socket connection, no password)
+- name: Creer base, utilisateur et table
+  shell: mysql < /root/init.sql
+  changed_when: false   # the script can be replayed with no effect: it is not reported as "changed"

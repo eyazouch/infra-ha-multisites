@@ -1,0 +1,51 @@
+# backup role, "database" part: hourly database backup on the mysql VM (db group)
+# The "copy" part (ansible VM) is in pull.yml, run by another section of the playbook.
+
+# Read-only MariaDB "backup" account, WITHOUT password: unix_socket makes MariaDB
+# recognize the Linux user "backup" (it already exists on Debian) connecting locally.
+# Galera copies this account to the other nodes.
+- name: Creer le compte MariaDB backup (lecture seule)
+  shell: |
+    mysql -e "CREATE USER IF NOT EXISTS 'backup'@'localhost' IDENTIFIED VIA unix_socket;
+              GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES ON {{ db_name }}.* TO 'backup'@'localhost';"
+  changed_when: false   # can be replayed with no effect
+
+# Backup folder: owner backup; group vagrant (so that the ansible VM
+# can read the files); 2750 = setgid, new files get the vagrant group
+- name: Creer le dossier des sauvegardes
+  file:
+    path: "{{ backup_dir }}"
+    state: directory
+    owner: backup
+    group: vagrant
+    mode: "2750"
+
+# Settings read by the scripts
+- name: Ecrire les reglages des scripts
+  template:
+    src: backup-db.env.j2
+    dest: /etc/default/backup-db
+    mode: "0644"
+
+- name: Installer les scripts de sauvegarde, de metrique et de restauration
+  copy:
+    src: "{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    mode: "0755"
+  loop: [backup-db.sh, backup-metric.sh, restore-db.sh]
+
+# Service (what to do) + timer (when to do it)
+- name: Installer le service et le timer systemd
+  template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [backup-db.service, backup-db.timer]
+  register: units
+
+- name: Activer le timer (et recharger systemd si les fichiers ont change)
+  systemd:
+    name: backup-db.timer
+    state: started
+    enabled: true
+    daemon_reload: "{{ units.changed }}"

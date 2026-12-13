@@ -1,0 +1,105 @@
+# --- 1. Build the image on each node (no image registry) ---
+# Podman builds images without the Docker daemon (k3s has its own containerd)
+- name: Installer Podman
+  apt:
+    name: podman
+    state: present
+    update_cache: true
+
+# Build folder: /opt/app/build/app receives the pages
+- name: Creer le dossier de construction
+  file:
+    path: /opt/app/build/app
+    state: directory
+    mode: "0755"
+
+# Same pages as on the web VM: the web role templates are reused
+- name: Preparer les pages
+  template:
+    src: "{{ role_path }}/../web/templates/app/{{ item }}.j2"
+    dest: "/opt/app/build/app/{{ item }}"
+    mode: "0644"
+  loop: "{{ web_pages }}"
+  register: app_pages
+
+- name: Copier la feuille de style
+  copy:
+    src: "{{ role_path }}/../web/files/style.css"
+    dest: /opt/app/build/app/style.css
+    mode: "0644"
+  register: app_css
+
+- name: Copier le Dockerfile
+  copy:
+    src: Dockerfile
+    dest: /opt/app/build/Dockerfile
+    mode: "0644"
+  register: app_dockerfile
+
+# Is the image already known to k3s?
+- name: Chercher l'image dans k3s
+  shell: k3s ctr -n k8s.io images ls -q | grep -c "^{{ app_image }}$" || true
+  register: app_image_present
+  changed_when: false
+
+# Builds the image, then hands it to the k3s containerd (k8s.io namespace, the one used by pods)
+- name: Construire et importer l'image
+  shell: |
+    set -e
+    podman build -t {{ app_image }} /opt/app/build
+    podman save -o /opt/app/image.tar {{ app_image }}
+    k3s ctr -n k8s.io images import /opt/app/image.tar
+    rm -f /opt/app/image.tar
+  args:
+    executable: /bin/bash
+  register: app_build
+  when: >
+    app_pages.changed or app_css.changed or app_dockerfile.changed
+    or app_image_present.stdout | int == 0
+
+# --- 2. Deploy the application (on the control plane) ---
+# config.php filled with the variables (VIP, database, account): it will go into a Secret
+- name: Preparer config.php
+  template:
+    src: "{{ role_path }}/../web/templates/app/config.php.j2"
+    dest: /opt/app/config.php
+    mode: "0600"
+  when: inventory_hostname in groups['k3s_master']
+
+# Creates (or updates) the app-config Secret from config.php
+- name: Creer le Secret app-config
+  shell: >
+    k3s kubectl create secret generic app-config
+    --from-file=config.php=/opt/app/config.php
+    --dry-run=client -o yaml | k3s kubectl apply -f -
+  register: app_secret
+  changed_when: "'configured' in app_secret.stdout or 'created' in app_secret.stdout"
+  when: inventory_hostname in groups['k3s_master']
+
+- name: Preparer les manifestes
+  template:
+    src: app.yaml.j2
+    dest: /opt/app/app.yaml
+    mode: "0644"
+  when: inventory_hostname in groups['k3s_master']
+
+# Applies Deployment + Service + Ingress
+- name: Deployer l'application
+  command: k3s kubectl apply -f /opt/app/app.yaml
+  register: app_apply
+  changed_when: "'configured' in app_apply.stdout or 'created' in app_apply.stdout"
+  when: inventory_hostname in groups['k3s_master']
+
+# Restarts the pods if the image was rebuilt (same name, different content)
+- name: Redemarrer les pods si l'image a change
+  command: k3s kubectl rollout restart deployment/gestion-etudiants
+  when:
+    - inventory_hostname in groups['k3s_master']
+    - app_build is changed
+    - app_apply.stdout is not search('created')
+
+# Waits until the pods are ready
+- name: Attendre les pods
+  command: k3s kubectl rollout status deployment/gestion-etudiants --timeout=180s
+  changed_when: false
+  when: inventory_hostname in groups['k3s_master']

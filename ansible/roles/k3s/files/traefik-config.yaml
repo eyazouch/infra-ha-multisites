@@ -1,0 +1,22 @@
+# Traefik settings (the Ingress shipped with k3s). k3s reads this file by itself
+# when it is placed in /var/lib/rancher/k3s/server/manifests/ on the control plane.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    # One Traefik on EACH node (DaemonSet) instead of a single pod:
+    # if a node fails, the entry of the other node keeps working.
+    deployment:
+      kind: DaemonSet
+    service:
+      spec:
+        # Port 80 of a node forwards only to the Traefik of THIS node
+        # (not to the one of another node, which may be down).
+        externalTrafficPolicy: Local
+    # Give up after 1 s (instead of 30 s) on a connection to a pod that does not answer
+    # (pod on a failed node): the request can then be retried elsewhere.
+    additionalArguments:
+      - "--serversTransport.forwardingTimeouts.dialTimeout=1s"

@@ -1,0 +1,11 @@
+# Restarts HAProxy to apply the config
+- name: Redemarrer HAProxy
+  service:
+    name: haproxy
+    state: restarted
+
+# Restarts Keepalived to apply the config
+- name: Redemarrer Keepalived
+  service:
+    name: keepalived
+    state: restarted

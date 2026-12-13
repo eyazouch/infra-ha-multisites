@@ -1,0 +1,53 @@
+<?php
+// Loads the connection and the functions
+require 'config.php';
+// Empty error message by default
+$err = '';
+// If the form is submitted
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Checks the CSRF token
+    check();
+    // Looks up the admin by name (prepared statement: against SQL injection)
+    $s = $pdo->prepare('SELECT password_hash FROM admins WHERE username = ?');
+    // Runs with the entered name
+    $s->execute([$_POST['username'] ?? '']);
+    // Fetches the stored hash
+    $hash = $s->fetchColumn();
+    // Compares the entered password with the hash
+    if ($hash && password_verify($_POST['password'] ?? '', $hash)) {
+        // New session ID (against session fixation)
+        session_regenerate_id(true);
+        // Marks the admin as logged in
+        $_SESSION['admin'] = true;
+        // Redirects to the list
+        header('Location: index.php'); exit;
+    }
+    // Failure message
+    $err = 'Identifiants incorrects';
+}
+?>
+<!DOCTYPE html>
+<html lang="fr"><!-- Page in French -->
+<head>
+  <meta charset="UTF-8"><!-- Character encoding -->
+  <meta name="viewport" content="width=device-width, initial-scale=1"><!-- Mobile friendly -->
+  <title>Connexion | Gestion des étudiants</title><!-- Tab title -->
+  <link rel="stylesheet" href="style.css"><!-- Loads the stylesheet -->
+</head>
+<body class="login-page">
+  <main class="login-card"><!-- Central card -->
+    <div class="logo">GE</div><!-- Logo -->
+    <h1>Gestion des étudiants</h1>
+    <p class="subtitle">Connectez-vous à l'espace administrateur</p>
+    <?php if ($err): ?><div class="alert"><?= h($err) ?></div><?php endif; ?><!-- Error shown only if it exists -->
+    <form method="post"><!-- Secure POST submission -->
+      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><!-- Anti-CSRF token -->
+      <label for="username">Utilisateur</label>
+      <input id="username" name="username" autocomplete="username" required><!-- Admin name -->
+      <label for="password">Mot de passe</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required><!-- Hidden password -->
+      <button class="btn btn-primary btn-block">Se connecter</button><!-- Submit -->
+    </form>
+  </main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# Copy of the backups from the mysql VM ({{ db_ip }}) to the ansible VM (started by pull-backups.timer)
+[Unit]
+Description=Copie des sauvegardes de la base depuis {{ db_ip }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# vagrant user: it owns the lab SSH key
+User=vagrant
+ExecStart=/usr/local/bin/pull-backups.sh

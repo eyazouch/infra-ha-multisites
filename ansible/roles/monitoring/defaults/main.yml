@@ -1,0 +1,10 @@
+# Helm chart versions (pinned: the 3 sites install the same ones)
+prometheus_chart_version: "31.0.2"
+grafana_chart_version: "10.5.15"
+# Dashboards from grafana.com (ID and revision), downloaded ONCE and stored
+# in files/dashboards/<name>.json (datasource replaced with "Prometheus"): list for reference
+grafana_dashboards:
+  - { name: vms-node-exporter, id: 1860, revision: 46 }   # Node Exporter Full: each VM
+  - { name: haproxy, id: 12693, revision: 15 }            # HAProxy: servers UP/DOWN, traffic
+  - { name: k8s-global, id: 15757, revision: 46 }         # Kubernetes / Views / Global
+  - { name: k8s-pods, id: 15760, revision: 42 }           # Kubernetes / Views / Pods

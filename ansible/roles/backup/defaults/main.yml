@@ -1,0 +1,15 @@
+# Default values of the backup role (override in group_vars/all.yml if needed)
+# Backup frequency (systemd OnCalendar format): this is what sets the RPO
+#   hourly = every hour (RPO 1 h); "*:0/15" = every 15 min; daily = every day
+backup_interval: hourly
+# Number of recent backups kept (24 = one day of hourly backups)
+backup_keep_hourly: 24
+# Number of extra days kept (the most recent backup of each day)
+backup_keep_daily: 7
+# Backup folder on the mysql VM
+backup_dir: /var/backups/mysql
+# Copy folder on the ansible VM, and retention time (days)
+backup_copy_dir: /home/vagrant/sauvegardes/mysql
+backup_copy_days: 14
+# Copy time: 15 min after each backup, to be sure it is finished
+backup_copy_interval: "*:15"

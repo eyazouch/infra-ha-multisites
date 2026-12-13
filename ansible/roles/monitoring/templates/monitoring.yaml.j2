@@ -1,0 +1,133 @@
+# Namespace: a separate "folder" in k3s for everything related to monitoring
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+---
+# Prometheus, installed by the k3s Helm controller (no need for the helm command)
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: prometheus
+  namespace: kube-system
+spec:
+  repo: https://prometheus-community.github.io/helm-charts
+  chart: prometheus
+  version: "{{ prometheus_chart_version }}"
+  targetNamespace: monitoring
+  valuesContent: |-
+    # The bare minimum: no alerts and no pushgateway (limited memory)
+    alertmanager:
+      enabled: false
+    prometheus-pushgateway:
+      enabled: false
+    # node-exporter is installed directly on each VM (node_exporter role)
+    prometheus-node-exporter:
+      enabled: false
+    # kube-state-metrics: the state of the k3s objects (ready pods, restarts...)
+    kube-state-metrics:
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }
+    server:
+      global:
+        # Scrape each target every 30 s
+        scrape_interval: 30s
+        evaluation_interval: 30s
+      # Keep 7 days of history, 1.5 GB at most
+      retention: 7d
+      retentionSize: 1500MB
+      # Data on a node disk (provided by k3s: local-path)
+      persistentVolume:
+        enabled: true
+        size: 2Gi
+        storageClass: local-path
+      resources:
+        requests: { cpu: 100m, memory: 256Mi }
+        limits: { memory: 768Mi }
+    # Targets outside k3s: the VMs (node-exporter) and HAProxy
+    extraScrapeConfigs: |
+      - job_name: vms
+        static_configs:
+{% for h in groups['all'] %}
+          - targets: ["{{ hostvars[h].ansible_host }}:9100"]
+            labels: { instance: "{{ h }}" }
+{% endfor %}
+      - job_name: haproxy
+        static_configs:
+{% for h in groups['haproxy'] %}
+          - targets: ["{{ hostvars[h].ansible_host }}:{{ haproxy_stats_port }}"]
+            labels: { instance: "{{ h }}" }
+{% endfor %}
+---
+# Grafana: the dashboards, opened at https://<wan_ip>:8443/grafana/
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: grafana
+  namespace: kube-system
+spec:
+  repo: https://grafana.github.io/helm-charts
+  chart: grafana
+  version: "{{ grafana_chart_version }}"
+  targetNamespace: monitoring
+  valuesContent: |-
+    # Admin account: read from the grafana-admin Secret (created by Ansible)
+    admin:
+      existingSecret: grafana-admin
+    # No disk: dashboards and datasource are recreated at startup
+    persistence:
+      enabled: false
+    testFramework:
+      enabled: false
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 384Mi }
+    # Grafana under the /grafana path of the site, over HTTPS only
+    # (over HTTP, the gestion-etudiants-http Ingress redirects to HTTPS)
+    ingress:
+      enabled: true
+      annotations:
+        traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      hosts: []
+      path: /grafana
+      pathType: Prefix
+    grafana.ini:
+      server:
+        root_url: "https://{{ wan_ip }}:{{ public_https_port }}/grafana/"
+        serve_from_sub_path: true
+      analytics:
+        reporting_enabled: false
+        check_for_updates: false
+        check_for_plugin_updates: false
+      # Do not download the default plugins at every startup (without a disk, Grafana
+      # downloaded them again every time: very slow startup, and impossible without Internet).
+      # Our dashboards only use Prometheus, which is built into Grafana.
+      plugins:
+        preinstall_disabled: true
+    # Datasource: the Prometheus installed above
+    datasources:
+      datasources.yaml:
+        apiVersion: 1
+        datasources:
+          - name: Prometheus
+            type: prometheus
+            url: http://prometheus-server.monitoring.svc
+            access: proxy
+            isDefault: true
+    # Ready-made dashboards, downloaded from grafana.com at startup
+    dashboardProviders:
+      dashboardproviders.yaml:
+        apiVersion: 1
+        providers:
+          - name: default
+            orgId: 1
+            folder: Infra IT
+            type: file
+            options:
+              path: /var/lib/grafana/dashboards/default
+    # Dashboards: read from the grafana-dashboards-infra ConfigMap, created by Ansible from
+    # the role files (files/dashboards/ + sauvegardes.json). Nothing is downloaded when
+    # Grafana starts: the dashboards are there even without Internet.
+    dashboardsConfigMaps:
+      default: grafana-dashboards-infra

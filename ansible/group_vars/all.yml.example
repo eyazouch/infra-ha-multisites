@@ -1,0 +1,82 @@
+# Prefix of the site A LAN addresses (10.5.5.x)
+lan_prefix: "10.5.5"
+# Keepalived virtual IP: entry point of the site
+vip: 10.5.5.100
+# Web server IP
+web_ip: 10.5.5.7
+# MySQL server IP
+db_ip: 10.5.5.8
+# Name of the site database
+db_name: app_db
+# MySQL user used by the web application
+db_user: appuser
+# Password of this user (to be encrypted with ansible-vault later)
+db_password: "A_CHANGER"
+
+# Database address seen by the web: the VIP (HAProxy forwards port 3306 to MySQL)
+# Flow: web -> VIP:3306 -> HAProxy -> MySQL. If MySQL changes IP, only HAProxy is updated.
+db_host: "{{ vip }}"
+# Application administrator account
+admin_user: admin
+# Admin password (stored hashed in the database)
+admin_password: "A_CHANGER"
+
+# LAN gateway (OPNsense)
+lan_gateway: 10.5.5.1
+
+# LAN network interface of the haproxy VMs (NIC 2)
+lan_iface: eth1
+# VRRP group ID (identical on the 2 haproxy VMs of site A)
+vrrp_id: 51
+# VRRP password shared by the 2 haproxy VMs (8 characters max)
+vrrp_pass: "A_CHANGER"
+
+# IPs of the 3 MySQL databases (one per site)
+galera_nodes: [10.5.5.8, 10.15.15.8, 10.30.30.8]
+# Name of this node (depends on the site)
+galera_node_name: siteA
+# Cluster name (identical on the 3 sites)
+galera_cluster_name: tp_cluster
+
+# --- k3s (phase 2) ---
+# Installed k3s version (the same on the 3 sites)
+k3s_version: "v1.31.4+k3s1"
+# Control plane IP (the worker registers on port 6443)
+k3s_master_ip: 10.5.5.10
+# Application image, built on k3s-master (no registry)
+app_image: "localhost/gestion-etudiants:1.0"
+# Number of copies (pods) of the application
+app_replicas: 2
+
+# --- HTTPS (phase 2, step 3) ---
+# Site name (also used by the DNS in step 5)
+site_domain: sitea.infra.lan
+# OPNsense WAN address: the PC opens https://<wan_ip>:8443
+wan_ip: 192.168.1.101
+
+# --- Monitoring (phase 2, step 4) ---
+# Port of the HAProxy metrics (/metrics) and statistics page (/stats)
+# (here and not in the haproxy role: the monitoring role needs it too)
+haproxy_stats_port: 8405
+# Password of the Grafana admin account (to be encrypted with ansible-vault later)
+grafana_admin_password: "A_CHANGER"
+
+# --- DNS and failover (phase 2, step 5) ---
+# Name shared by the 3 sites: the DNS returns the 3 WAN addresses, each site certificate contains it
+app_domain: app.infra.lan
+# HTTPS port seen from the PC (OPNsense WAN:8443 -> VIP:443); HAProxy also listens on it in the LAN
+public_https_port: 8443
+# VIPs of the other sites (reachable through IPsec): HAProxy web fallback if all site A web servers fail
+remote_sites:
+  - { name: siteB, vip: 10.15.15.100 }
+  - { name: siteC, vip: 10.30.30.100 }
+
+# --- Backups (phase 2, step 6) ---
+# Database backup frequency (systemd OnCalendar format): it sets the RPO.
+# hourly = every hour (RPO 1 h); "*:0/15" = every 15 min; daily = every day
+backup_interval: hourly
+# Target RPO, in seconds: Grafana turns red if the last backup is older (+5 min margin)
+backup_rpo_seconds: 3600
+# Backups kept on the mysql VM: the 24 most recent + the latest of each of the last 7 days
+backup_keep_hourly: 24
+backup_keep_daily: 7

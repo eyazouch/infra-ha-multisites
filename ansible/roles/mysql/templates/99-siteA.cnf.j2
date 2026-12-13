@@ -1,0 +1,9 @@
+{# .j2: Jinja2 extension, the Ansible template engine.
+   It replaces the variables between double braces with their real values.
+   (this Jinja2 comment does not appear in the final file) #}
+
+# MariaDB server section
+[mysqld]
+# Listening address (by default MariaDB only listens locally)
+# Listen = wait for incoming connections on an IP and a port
+bind-address = {{ mysql_bind_address }}

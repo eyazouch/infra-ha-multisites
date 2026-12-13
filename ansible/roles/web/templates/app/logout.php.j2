@@ -1,0 +1,7 @@
+<?php
+// Loads the session
+require 'config.php';
+// Destroys the session (logout)
+session_destroy();
+// Back to the login page
+header('Location: login.php');

@@ -1,0 +1,68 @@
+# Installs Nginx, PHP-FPM, the MySQL driver for PHP and the PHP command line
+- name: Installer Nginx et PHP
+  apt:
+    name: [nginx, php-fpm, php-mysql, php-cli]
+    state: present
+    update_cache: true
+
+# Sends the Nginx config (replaces the default site)
+- name: Configurer Nginx
+  template:
+    src: nginx-site.conf.j2
+    dest: /etc/nginx/sites-available/default
+    mode: "0644"
+  notify: Redemarrer Nginx
+
+# Sends the connection config (readable only by root and www-data: contains the password)
+- name: Deployer config.php
+  template:
+    src: app/config.php.j2
+    dest: /var/www/html/config.php
+    owner: root
+    group: www-data
+    mode: "0640"
+
+# Sends the application pages
+- name: Deployer les pages
+  template:
+    src: "app/{{ item }}.j2"
+    dest: "/var/www/html/{{ item }}"
+    owner: root
+    group: www-data
+    mode: "0644"
+  loop: "{{ web_pages }}"
+
+# Copies the stylesheet as is (no Jinja2) to the web server
+- name: Deployer style.css
+  copy:
+    src: style.css
+    dest: /var/www/html/style.css
+    owner: root
+    group: www-data
+    mode: "0644"
+
+# Removes the default Nginx page
+- name: Supprimer index.html
+  file:
+    path: /var/www/html/index.nginx-debian.html
+    state: absent
+
+# Sends the admin creation script (root only)
+- name: Copier setup_admin.php
+  template:
+    src: setup_admin.php.j2
+    dest: /root/setup_admin.php
+    mode: "0600"
+
+# Runs the script (admins table + admin account)
+- name: Creer l'admin
+  command: php /root/setup_admin.php
+  changed_when: false
+
+# Starts Nginx and PHP-FPM at boot
+- name: Demarrer les services
+  service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop: [nginx, "php{{ php_version }}-fpm"]

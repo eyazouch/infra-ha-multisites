@@ -1,0 +1,11 @@
+# When to copy: {{ backup_copy_interval }} (15 min after each hourly backup)
+[Unit]
+Description=Copie des sauvegardes de la base ({{ backup_copy_interval }})
+
+[Timer]
+OnCalendar={{ backup_copy_interval }}
+# If the VM was off, copy as soon as it starts
+Persistent=true
+
+[Install]
+WantedBy=timers.target

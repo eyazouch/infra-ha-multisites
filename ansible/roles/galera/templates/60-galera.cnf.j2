@@ -1,0 +1,32 @@
+{# MariaDB configuration file for Galera Cluster (replaces the Debian 60-galera.cnf) #}
+[mysqld]
+# Row-based replication (required by Galera)
+binlog_format=ROW
+
+# Transactional engine required by Galera
+# InnoDB is the MariaDB storage engine that handles table data and transactions
+default_storage_engine=InnoDB
+
+# Avoids auto-increment key conflicts between nodes
+innodb_autoinc_lock_mode=2
+
+# Enables Galera replication
+wsrep_on=ON
+
+# Galera library
+wsrep_provider=/usr/lib/galera/libgalera_smm.so
+
+# Cluster name (identical everywhere)
+wsrep_cluster_name="{{ galera_cluster_name }}"
+
+# List of members to contact to join the cluster
+wsrep_cluster_address="gcomm://{{ galera_nodes | join(',') }}"
+
+# IP of this node, used for replication
+wsrep_node_address="{{ db_ip }}"
+
+# Name of this node
+wsrep_node_name="{{ galera_node_name }}"
+
+# Full data copy method when a node joins
+wsrep_sst_method=rsync

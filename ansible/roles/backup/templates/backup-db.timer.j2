@@ -1,0 +1,14 @@
+# When to start backup-db.service: this timer sets the RPO
+[Unit]
+Description=Sauvegarde de la base {{ db_name }} ({{ backup_interval }})
+
+[Timer]
+# Frequency (backup_interval variable): hourly = every hour on the hour
+OnCalendar={{ backup_interval }}
+# If the VM was off at the scheduled time, back up as soon as it starts
+Persistent=true
+# Small random delay (at most 1 min) so that everything does not start at the same second
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

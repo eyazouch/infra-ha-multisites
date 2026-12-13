@@ -1,0 +1,86 @@
+# network role on all VMs: default route through OPNsense (10.5.5.1)
+- hosts: all
+  roles:
+    - network
+  tags:
+    - network
+
+# mysql role on the "db" group
+- hosts: db
+  roles:
+    - mysql
+  tags:
+    - mysql
+
+# web role on the "webservers" group
+- hosts: webservers
+  roles:
+    - web
+  tags:
+    - web
+
+# haproxy role on the "haproxy" group (haproxy1 + haproxy2)
+- hosts: haproxy
+  roles:
+    - haproxy
+  tags:
+    - haproxy
+
+# k3s role: installs the control plane then the worker
+- hosts: k3s
+  roles:
+    - k3s
+  tags:
+    - k3s
+
+# k3s_app role: builds the application image and deploys it in k3s
+- hosts: k3s
+  roles:
+    - k3s_app
+  tags:
+    - k3s-app
+
+# tls role: project CA, site certificate, HTTPS in Traefik
+- hosts: k3s_master
+  roles:
+    - tls
+  tags:
+    - tls
+
+# node_exporter role on all VMs: exposes their state to Prometheus
+- hosts: all
+  roles:
+    - node_exporter
+  tags:
+    - node-exporter
+
+# monitoring role: Prometheus and Grafana in k3s
+- hosts: k3s_master
+  roles:
+    - monitoring
+  tags:
+    - monitoring
+
+# galera role on the "db" group
+- hosts: db
+  roles:
+    - galera
+  tags:
+    - galera
+
+# backup role: hourly database backup on the mysql VM (step 6)
+- hosts: db
+  roles:
+    - backup
+  tags:
+    - backup
+
+# backup role, copy part: the ansible VM (here, localhost) pulls the backups
+- hosts: localhost
+  connection: local
+  tasks:
+    - import_role:
+        name: backup
+        tasks_from: pull
+  tags:
+    - backup

@@ -1,0 +1,25 @@
+# Configures Nginx: receives the HTTP requests, serves the site files
+# and passes the PHP files to PHP-FPM for execution.
+server {
+    # The server listens for HTTP requests on port 80
+    listen 80 default_server;
+
+    # Folder containing the website files
+    root /var/www/html;
+
+    # Home page
+    index index.php;
+
+    location / {
+        # Serves the requested file, otherwise error 404
+        try_files $uri $uri/ =404;
+    }
+
+    location ~ \.php$ {
+        # Standard FastCGI parameters to pass the PHP files to PHP-FPM
+        include snippets/fastcgi-php.conf;
+
+        # Where to find PHP-FPM (Unix socket)
+        fastcgi_pass unix:/run/php/php{{ php_version }}-fpm.sock;
+    }
+}

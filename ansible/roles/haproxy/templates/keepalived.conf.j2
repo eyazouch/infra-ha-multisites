@@ -1,0 +1,48 @@
+# Global settings: the check scripts run as root
+global_defs {
+    script_user root
+}
+
+# Checks that HAProxy is running (otherwise the VIP moves)
+vrrp_script chk_haproxy {
+    # Succeeds only if HAProxy really answers on port 80
+    script "/bin/bash -c 'echo > /dev/tcp/127.0.0.1/80'"
+    # Checks every 2 seconds
+    interval 2
+    # Failure after 2 failed checks
+    fall 2
+    # Success after 2 successful checks
+    rise 2
+    # Removes 20 from the priority on failure (100 -> 80 < 90)
+    weight -20
+}
+
+# VRRP instance (manages the VIP)
+vrrp_instance VI_1 {
+    # MASTER or BACKUP (from the inventory)
+    state {{ keepalived_state }}
+    # LAN interface used
+    interface {{ lan_iface }}
+    # Group ID (identical on the 2 VMs)
+    virtual_router_id {{ vrrp_id }}
+    # Priority: the highest becomes MASTER (100 / 90)
+    priority {{ keepalived_priority }}
+    # Sends a VRRP advertisement every second
+    advert_int 1
+    # Authentication between the 2 haproxy VMs
+    authentication {
+        # Simple password type
+        auth_type PASS
+        # Shared password
+        auth_pass {{ vrrp_pass }}
+    }
+    # Virtual IP address held by the MASTER
+    virtual_ipaddress {
+        # VIP and /24 mask on the LAN interface
+        {{ vip }}/24
+    }
+    # Runs the HAProxy health check
+    track_script {
+        chk_haproxy
+    }
+}

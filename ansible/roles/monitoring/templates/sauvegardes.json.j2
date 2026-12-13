@@ -1,0 +1,35 @@
+{# Custom Grafana dashboard (step 6): is the RPO met? Reads the metrics written by
+   backup-metric.sh on the mysql VM (node-exporter textfile collector) #}
+{
+  "title": "Sauvegardes de la base (RPO)",
+  "uid": "sauvegardes",
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    { "type": "stat", "title": "Âge de la dernière sauvegarde (RPO visé : {{ (backup_rpo_seconds | default(3600) / 60) | int }} min)",
+      "gridPos": { "x": 0, "y": 0, "w": 9, "h": 7 }, "datasource": "Prometheus",
+      "targets": [ { "expr": "time() - max(backup_last_success_timestamp_seconds)", "refId": "A" } ],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 0,
+        "thresholds": { "mode": "absolute", "steps": [
+          { "color": "green", "value": null },
+          { "color": "red", "value": {{ (backup_rpo_seconds | default(3600)) + 300 }} } ] } } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+    { "type": "stat", "title": "Sauvegardes gardées sur la VM mysql",
+      "gridPos": { "x": 9, "y": 0, "w": 6, "h": 7 }, "datasource": "Prometheus",
+      "targets": [ { "expr": "max(backup_files)", "refId": "A" } ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } } },
+    { "type": "stat", "title": "Taille de la dernière sauvegarde",
+      "gridPos": { "x": 15, "y": 0, "w": 9, "h": 7 }, "datasource": "Prometheus",
+      "targets": [ { "expr": "max(backup_last_size_bytes)", "refId": "A" } ],
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } } },
+    { "type": "timeseries", "title": "Âge de la dernière sauvegarde dans le temps (dents de scie : remise à 0 à chaque sauvegarde)",
+      "gridPos": { "x": 0, "y": 7, "w": 24, "h": 9 }, "datasource": "Prometheus",
+      "targets": [ { "expr": "time() - max(backup_last_success_timestamp_seconds)", "refId": "A", "legendFormat": "âge" } ],
+      "fieldConfig": { "defaults": { "unit": "s",
+        "thresholds": { "mode": "absolute", "steps": [
+          { "color": "green", "value": null },
+          { "color": "red", "value": {{ (backup_rpo_seconds | default(3600)) + 300 }} } ] },
+        "custom": { "thresholdsStyle": { "mode": "line" } } } } }
+  ]
+}

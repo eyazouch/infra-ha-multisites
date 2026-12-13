@@ -1,0 +1,117 @@
+# --- On the ansible VM (localhost): the project CA and the site certificate ---
+# The files stay in ~/ansible/pki. ca.key and the site .key are SECRET.
+
+- name: Creer le dossier pki
+  file:
+    path: "{{ pki_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  run_once: true
+  become: false
+
+# "Infra IT" certificate authority: created only once, valid for 10 years.
+# It signs the site certificates; the PC trusts it once and for all.
+- name: Creer la CA du projet
+  command: >
+    openssl req -x509 -newkey rsa:4096 -nodes -sha256 -days 3650
+    -keyout {{ pki_dir }}/ca.key -out {{ pki_dir }}/ca.crt
+    -subj "/O=Infra IT/CN=Infra IT CA"
+    -addext "basicConstraints=critical,CA:TRUE"
+    -addext "keyUsage=critical,keyCertSign,cRLSign"
+  args:
+    creates: "{{ pki_dir }}/ca.crt"
+  delegate_to: localhost
+  run_once: true
+  become: false
+
+# Key + certificate signing request (CSR) for the site
+- name: Creer la cle et la demande du site
+  command: >
+    openssl req -new -newkey rsa:2048 -nodes -sha256
+    -keyout {{ pki_dir }}/{{ site_domain }}.key -out {{ pki_dir }}/{{ site_domain }}.csr
+    -subj "/O=Infra IT/CN={{ site_domain }}"
+  args:
+    creates: "{{ pki_dir }}/{{ site_domain }}.csr"
+  delegate_to: localhost
+  run_once: true
+  become: false
+
+# List of names and addresses accepted by the certificate
+- name: Preparer les noms du certificat
+  copy:
+    dest: "{{ pki_dir }}/{{ site_domain }}.ext"
+    content: |
+      subjectAltName = DNS:{{ site_domain }}, DNS:{{ app_domain }}, IP:{{ wan_ip }}, IP:{{ vip }}{% for h in groups['k3s'] %}, IP:{{ hostvars[h].ansible_host }}{% endfor %}
+
+      basicConstraints = CA:FALSE
+      keyUsage = critical, digitalSignature, keyEncipherment
+      extendedKeyUsage = serverAuth
+    mode: "0644"
+  register: tls_ext
+  delegate_to: localhost
+  run_once: true
+  become: false
+
+# The CA signs the site certificate (1 year). Redone if the list of names changed.
+- name: Signer le certificat du site
+  command: >
+    openssl x509 -req -sha256 -days 365
+    -in {{ pki_dir }}/{{ site_domain }}.csr
+    -CA {{ pki_dir }}/ca.crt -CAkey {{ pki_dir }}/ca.key -CAcreateserial
+    -extfile {{ pki_dir }}/{{ site_domain }}.ext
+    -out {{ pki_dir }}/{{ site_domain }}.crt
+  args:
+    creates: "{{ omit if tls_ext is changed else pki_dir ~ '/' ~ site_domain ~ '.crt' }}"
+  delegate_to: localhost
+  run_once: true
+  become: false
+
+# --- On k3s-master: the certificate in a Secret, and Traefik using it ---
+
+- name: Creer le dossier tls
+  file:
+    path: /opt/app/tls
+    state: directory
+    mode: "0700"
+
+- name: Copier le certificat et la cle
+  copy:
+    src: "{{ pki_dir }}/{{ item.src }}"
+    dest: "/opt/app/tls/{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - { src: "{{ site_domain }}.crt", dest: tls.crt }
+    - { src: "{{ site_domain }}.key", dest: tls.key }
+
+# TLS Secret (certificate + key) in k3s.
+# kubectl diff first: apply (and show "changed") only if there is a difference.
+- name: Creer le Secret app-tls
+  shell: |
+    Y=$(k3s kubectl create secret tls app-tls \
+          --cert=/opt/app/tls/tls.crt --key=/opt/app/tls/tls.key --dry-run=client -o yaml)
+    if echo "$Y" | k3s kubectl diff -f - >/dev/null; then
+      echo inchange
+    else
+      echo "$Y" | k3s kubectl apply -f -
+    fi
+  args:
+    executable: /bin/bash
+  register: tls_secret
+  changed_when: "'inchange' not in tls_secret.stdout"
+
+# TLSStore "default": the certificate Traefik presents on port 443
+- name: Utiliser ce certificat dans Traefik
+  shell: |
+    k3s kubectl apply -f - <<'EOF'
+    apiVersion: traefik.io/v1alpha1
+    kind: TLSStore
+    metadata:
+      name: default
+      namespace: default
+    spec:
+      defaultCertificate:
+        secretName: app-tls
+    EOF
+  register: tls_store
+  changed_when: "'configured' in tls_store.stdout or 'created' in tls_store.stdout"

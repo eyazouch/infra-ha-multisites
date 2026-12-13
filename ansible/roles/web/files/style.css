@@ -1,0 +1,76 @@
+/* Variables: site color palette */
+:root { --primary:#2563eb; --primary-dark:#1d4ed8; --bg:#f1f5f9; --card:#ffffff; --text:#0f172a; --muted:#64748b; --border:#e2e8f0; --danger:#dc2626; }
+/* Reset: same size calculation for all elements */
+* { box-sizing:border-box; margin:0; padding:0; }
+/* Modern system font, light gray background */
+body { font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+
+/* ---------- Login page ---------- */
+/* Centers the card on the screen, with a gradient background */
+.login-page { min-height:100vh; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#1e3a8a,#2563eb); padding:20px; }
+/* Rounded white card with a shadow */
+.login-card { background:var(--card); width:100%; max-width:400px; padding:40px 32px; border-radius:16px; box-shadow:0 20px 50px rgba(0,0,0,.25); }
+/* Round logo badge */
+.logo { width:56px; height:56px; margin:0 auto 16px; border-radius:50%; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:20px; }
+/* Centered title and subtitle */
+.login-card h1 { text-align:center; font-size:22px; }
+.subtitle { text-align:center; color:var(--muted); font-size:14px; margin:6px 0 24px; }
+
+/* ---------- Forms ---------- */
+/* Label above the field */
+label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
+/* Input fields: thin border, rounded corners */
+input { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; margin-bottom:16px; background:#fff; }
+/* Blue outline when the field is active */
+input:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px rgba(37,99,235,.2); }
+
+/* ---------- Buttons ---------- */
+/* Shared style for buttons and button links */
+.btn { display:inline-block; padding:10px 18px; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; transition:.15s; }
+/* Primary blue button */
+.btn-primary { background:var(--primary); color:#fff; }
+.btn-primary:hover { background:var(--primary-dark); }
+/* Secondary light gray button */
+.btn-light { background:#e2e8f0; color:var(--text); }
+.btn-light:hover { background:#cbd5e1; }
+/* Small table buttons */
+.btn-sm { padding:6px 12px; font-size:13px; }
+/* Red delete button */
+.btn-danger { background:#fee2e2; color:var(--danger); }
+.btn-danger:hover { background:var(--danger); color:#fff; }
+/* Full-width button */
+.btn-block { width:100%; }
+
+/* ---------- Messages ---------- */
+/* Light red error banner */
+.alert { background:#fee2e2; color:#991b1b; border:1px solid #fecaca; padding:10px 14px; border-radius:8px; font-size:14px; margin-bottom:16px; }
+
+/* ---------- Application (after login) ---------- */
+/* Dark blue navigation bar at the top */
+.navbar { background:#0f172a; color:#fff; padding:14px 32px; display:flex; justify-content:space-between; align-items:center; }
+.navbar h1 { font-size:18px; }
+/* Badge showing which server answers (useful for failover) */
+.badge { background:#1e293b; color:#94a3b8; padding:4px 10px; border-radius:20px; font-size:12px; margin-left:12px; }
+/* Centered content area */
+.container { max-width:1100px; margin:32px auto; padding:0 20px; }
+/* Generic white card */
+.card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:24px; margin-bottom:24px; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+.card h2 { font-size:17px; margin-bottom:16px; }
+/* Responsive grid: fields side by side */
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:0 16px; }
+
+/* ---------- Table ---------- */
+/* Full-width table */
+table { width:100%; border-collapse:collapse; font-size:14px; }
+/* Gray header */
+th { text-align:left; background:#f8fafc; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; padding:12px; border-bottom:1px solid var(--border); }
+td { padding:12px; border-bottom:1px solid var(--border); }
+/* Row highlighted on hover */
+tr:hover td { background:#f8fafc; }
+/* Actions column aligned right */
+.actions { display:flex; gap:8px; justify-content:flex-end; }
+.actions form { margin:0; }
+/* Student counter */
+.count { color:var(--muted); font-size:14px; font-weight:400; }
+/* Narrow screen: the table scrolls horizontally */
+.table-wrap { overflow-x:auto; }

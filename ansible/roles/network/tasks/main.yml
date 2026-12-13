@@ -1,0 +1,16 @@
+# Removes the default route of the Vagrant NAT (eth0) every time eth1 comes up
+- name: Retirer la route par defaut eth0 au boot
+  lineinfile:
+    path: /etc/network/interfaces.d/eth1
+    line: "  post-up ip route del default dev eth0 || true"
+
+# Adds the default route through OPNsense every time eth1 comes up
+- name: Route par defaut via OPNsense au boot
+  lineinfile:
+    path: /etc/network/interfaces.d/eth1
+    line: "  post-up ip route replace default via {{ lan_gateway }} dev eth1"
+
+# Applies the route immediately (without waiting for a reboot)
+- name: Appliquer la route maintenant
+  shell: ip route del default dev eth0 2>/dev/null; ip route replace default via {{ lan_gateway }} dev eth1
+  changed_when: false

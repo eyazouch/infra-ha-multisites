@@ -1,0 +1,2 @@
+# Folder of the CA and certificates, on the ansible VM (next to the playbook)
+pki_dir: "{{ playbook_dir }}/pki"

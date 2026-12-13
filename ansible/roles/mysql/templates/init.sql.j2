@@ -1,0 +1,16 @@
+-- Creates the database if it does not exist
+CREATE DATABASE IF NOT EXISTS {{ db_name }};
+-- Creates the user, allowed from the LAN {{ lan_prefix }}.x
+CREATE USER IF NOT EXISTS '{{ db_user }}'@'{{ lan_prefix }}.%' IDENTIFIED BY '{{ db_password }}';
+-- Rights on this database only
+GRANT ALL PRIVILEGES ON {{ db_name }}.* TO '{{ db_user }}'@'{{ lan_prefix }}.%';
+-- Reloads the privileges
+FLUSH PRIVILEGES;
+-- Students table
+CREATE TABLE IF NOT EXISTS {{ db_name }}.etudiants (
+  cin VARCHAR(8) PRIMARY KEY,         -- CIN: unique student identifier
+  nom VARCHAR(50) NOT NULL,           -- last name
+  prenom VARCHAR(50) NOT NULL,        -- first name
+  email VARCHAR(100) NOT NULL UNIQUE, -- email (unique: no duplicate)
+  filiere VARCHAR(50) NOT NULL        -- field of study
+);

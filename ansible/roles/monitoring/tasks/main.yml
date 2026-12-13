@@ -1,0 +1,90 @@
+# Working folder on k3s-master (0700: the file contains the Grafana password)
+- name: Creer le dossier de la surveillance
+  file:
+    path: /opt/monitoring
+    state: directory
+    mode: "0700"
+
+# monitoring namespace (the Secret below must be created there before Grafana)
+- name: Creer le namespace monitoring
+  command: k3s kubectl create namespace monitoring
+  register: mon_ns
+  changed_when: mon_ns.rc == 0
+  failed_when: mon_ns.rc != 0 and 'AlreadyExists' not in mon_ns.stderr
+
+# Grafana admin account in a Secret (never in plain text in the manifests)
+- name: Creer le Secret grafana-admin
+  shell: |
+    Y=$(k3s kubectl -n monitoring create secret generic grafana-admin \
+          --from-literal=admin-user=admin \
+          --from-literal=admin-password='{{ grafana_admin_password }}' --dry-run=client -o yaml)
+    if echo "$Y" | k3s kubectl diff -f - >/dev/null; then
+      echo inchange
+    else
+      echo "$Y" | k3s kubectl apply -f -
+    fi
+  args:
+    executable: /bin/bash
+  register: grafana_secret
+  changed_when: "'inchange' not in grafana_secret.stdout"
+  no_log: true
+
+- name: Preparer les manifestes
+  template:
+    src: monitoring.yaml.j2
+    dest: /opt/monitoring/monitoring.yaml
+    mode: "0600"
+
+# Grafana dashboards: role files (no download when Grafana starts)
+- name: Copier les tableaux de bord
+  copy:
+    src: dashboards/
+    dest: /opt/monitoring/dashboards/
+    mode: "0644"
+
+# Backup dashboard: template (the red threshold depends on the target RPO)
+- name: Preparer le tableau des sauvegardes
+  template:
+    src: sauvegardes.json.j2
+    dest: /opt/monitoring/dashboards/sauvegardes.json
+    mode: "0644"
+
+# One ConfigMap with all the files of the folder; Grafana reads it (dashboardsConfigMaps).
+# A checksum (sha256) of the files is set as a label: if it has not changed, nothing
+# is touched. Otherwise "create" or "replace" (not "apply": the object is ~500 KB, too heavy
+# for apply on a busy node, and apply would keep a copy of it in an annotation).
+- name: Creer la ConfigMap des tableaux de bord
+  shell: |
+    cd /opt/monitoring/dashboards
+    H=$(cat $(ls | sort) | sha256sum | cut -c1-16)
+    OLD=$(k3s kubectl -n monitoring get configmap grafana-dashboards-infra -o jsonpath='{.metadata.labels.empreinte}' 2>/dev/null)
+    if [ "$H" = "$OLD" ]; then echo inchange; exit 0; fi
+    Y=$(k3s kubectl -n monitoring create configmap grafana-dashboards-infra --from-file=. --dry-run=client -o yaml)
+    if [ -z "$OLD" ] && ! k3s kubectl -n monitoring get configmap grafana-dashboards-infra >/dev/null 2>&1; then
+      echo "$Y" | k3s kubectl create -f -
+    else
+      echo "$Y" | k3s kubectl replace -f -
+    fi
+    # Remember the checksum of the content sent (no apostrophe: Ansible parses the quotes)
+    k3s kubectl -n monitoring label --overwrite configmap grafana-dashboards-infra empreinte="$H"
+  args:
+    executable: /bin/bash
+  register: dash_cm
+  changed_when: "'inchange' not in dash_cm.stdout"
+
+# k3s installs the 2 Helm charts described in these manifests
+- name: Installer Prometheus et Grafana
+  command: k3s kubectl apply -f /opt/monitoring/monitoring.yaml
+  register: mon_apply
+  changed_when: "'configured' in mon_apply.stdout or 'created' in mon_apply.stdout"
+
+# Waits until the 3 deployments are ready (first run: image downloads)
+- name: Attendre Prometheus, kube-state-metrics et Grafana
+  shell: >
+    k3s kubectl -n monitoring rollout status deployment/{{ item }} --timeout=60s
+  loop: [prometheus-server, prometheus-kube-state-metrics, grafana]
+  register: mon_ready
+  until: mon_ready.rc == 0
+  retries: 20
+  delay: 15
+  changed_when: false

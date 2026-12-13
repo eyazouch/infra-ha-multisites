@@ -1,0 +1,9 @@
+<?php
+// Database connection
+$pdo = new PDO("mysql:host={{ db_host }};dbname={{ db_name }}", '{{ db_user }}', '{{ db_password }}');
+
+// Creates the admins table
+$pdo->exec('CREATE TABLE IF NOT EXISTS admins (username VARCHAR(50) PRIMARY KEY, password_hash VARCHAR(255) NOT NULL)');
+
+// Adds the admin with a hashed password (INSERT IGNORE: no effect if it already exists)
+$pdo->prepare('INSERT IGNORE INTO admins VALUES (?, ?)')->execute(['{{ admin_user }}', password_hash('{{ admin_password }}', PASSWORD_DEFAULT)]);

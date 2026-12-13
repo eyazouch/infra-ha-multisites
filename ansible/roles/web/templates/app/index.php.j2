@@ -1,0 +1,77 @@
+<?php
+// Loads the connection
+require 'config.php';
+// Requires login
+auth();
+// Empty error message by default
+$err = '';
+// If the add form is submitted
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Checks the CSRF token
+    check();
+    try {
+        // Inserts the student (prepared statement)
+        $pdo->prepare('INSERT INTO etudiants (cin, nom, prenom, email, filiere) VALUES (?,?,?,?,?)')
+            ->execute([$_POST['cin'], $_POST['nom'], $_POST['prenom'], $_POST['email'], $_POST['filiere']]);
+    } catch (PDOException $e) {
+        // CIN or email already exists
+        $err = 'CIN ou email déjà utilisé';
+    }
+}
+// Reads all students
+$rows = $pdo->query('SELECT * FROM etudiants ORDER BY nom')->fetchAll(PDO::FETCH_ASSOC);
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestion des étudiants</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="navbar"><!-- Top bar -->
+    <div><h1 style="display:inline">Gestion des étudiants</h1><span class="badge">Serveur : <?= h(gethostname()) ?></span></div><!-- Title + server that answers -->
+    <a class="btn btn-light btn-sm" href="logout.php">Déconnexion</a><!-- Logout button -->
+  </nav>
+  <div class="container">
+    <section class="card"><!-- Add form card -->
+      <h2>Ajouter un étudiant</h2>
+      <?php if ($err): ?><div class="alert"><?= h($err) ?></div><?php endif; ?><!-- Possible error -->
+      <form method="post">
+        <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><!-- Anti-CSRF token -->
+        <div class="grid"><!-- Fields in a grid -->
+          <div><label>CIN</label><input name="cin" maxlength="8" required></div>
+          <div><label>Nom</label><input name="nom" required></div>
+          <div><label>Prénom</label><input name="prenom" required></div>
+          <div><label>Email</label><input name="email" type="email" required></div>
+          <div><label>Filière</label><input name="filiere" required></div>
+        </div>
+        <button class="btn btn-primary">Ajouter</button><!-- Submit -->
+      </form>
+    </section>
+    <section class="card"><!-- List card -->
+      <h2>Liste des étudiants <span class="count">(<?= count($rows) ?>)</span></h2><!-- Number of students -->
+      <div class="table-wrap">
+        <table>
+          <tr><th>CIN</th><th>Nom</th><th>Prénom</th><th>Email</th><th>Filière</th><th></th></tr>
+          <?php foreach ($rows as $r): ?><!-- One row per student -->
+          <tr>
+            <td><?= h($r['cin']) ?></td><td><?= h($r['nom']) ?></td><td><?= h($r['prenom']) ?></td>
+            <td><?= h($r['email']) ?></td><td><?= h($r['filiere']) ?></td>
+            <td class="actions">
+              <a class="btn btn-light btn-sm" href="edit.php?cin=<?= urlencode($r['cin']) ?>">Modifier</a><!-- Edit link -->
+              <form method="post" action="delete.php"><!-- Delete with POST -->
+                <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                <input type="hidden" name="cin" value="<?= h($r['cin']) ?>">
+                <button class="btn btn-danger btn-sm" onclick="return confirm('Supprimer cet étudiant ?')">Supprimer</button>
+              </form>
+            </td>
+          </tr>
+          <?php endforeach; ?>
+        </table>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

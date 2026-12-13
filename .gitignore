@@ -1,0 +1,22 @@
+# Everything is excluded by default: only the code and the README are published
+/*
+!/.gitignore
+!/README.md
+!/Vagrantfile
+!/ansible/
+
+# Secrets: passwords, keys and certificates
+ansible/group_vars/all.yml
+ansible/pki/
+*.key
+*.pem
+id_lab*
+config*.xml
+# Check scripts that contain plain-text passwords
+ansible/verif-haproxy.sh
+ansible/verif-mysql.sh
+ansible/verif-vip.sh
+
+# Misc
+*.retry
+.vagrant/

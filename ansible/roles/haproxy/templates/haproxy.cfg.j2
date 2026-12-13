@@ -1,0 +1,106 @@
+# Global settings
+global
+    # Sends logs to the system
+    log /dev/log local0
+    # Runs HAProxy in the background
+    daemon
+
+# Settings shared by the following sections
+defaults
+    # Simple TCP mode (suitable for web and MySQL)
+    mode tcp
+    # Enables logs
+    log global
+    # Max time to connect to a server (short: a frozen node is quickly abandoned)
+    timeout connect 3s
+    # Max client inactivity time
+    timeout client 30s
+    # Max server inactivity time
+    timeout server 30s
+    # If the connection to a server fails, retry up to 3 times...
+    retries 3
+    # ...and, from the 1st retry, on ANOTHER server of the group (instead of dropping the client)
+    option redispatch 1
+    # Health check every 2 s; DOWN after 2 failures (instead of 3), UP after 2 successes
+    default-server inter 2s fall 2 rise 2
+
+# HTTP entry
+frontend http_in
+    # Listens on all local IPs (including the VIP), port 80
+    bind *:{{ haproxy_http_port }}
+    # Sends everything to the web group
+    default_backend web_servers
+
+# Web group: the 2 k3s nodes (Traefik, port 80), the web VM, then the other sites as fallback
+backend web_servers
+    # Spreads new connections in turn between the k3s nodes
+    balance roundrobin
+    # HTTP health check: a static file of the app must return 200
+    # (a simple TCP check would see Traefik open even if no pod answers)
+    option httpchk
+    http-check send meth GET uri /style.css
+    http-check expect status 200
+{% for h in groups['k3s'] %}
+    # k3s node {{ h }}: check done over HTTPS on port 443, because over HTTP Traefik
+    # answers with a redirect (302) and not 200; verify none: internal check
+    server {{ h }} {{ hostvars[h].ansible_host }}:80 check port 443 check-ssl verify none
+{% endfor %}
+    # Old web VM: used only if both k3s nodes fail
+    server web1 {{ web_ip }}:80 check backup
+{% for s in remote_sites %}
+    # VIP of {{ s.name }} (through IPsec): only if k3s and the site A web VM fail
+    server {{ s.name }} {{ s.vip }}:80 check port 443 check-ssl verify none backup
+{% endfor %}
+
+# HTTPS entry: HAProxy does not decrypt, it forwards the encrypted stream as is
+# (tcp mode); Traefik, in k3s, presents the certificate
+frontend https_in
+    bind *:{{ haproxy_https_port }}
+    # Also on {{ public_https_port }}: the Traefik redirect points to this port,
+    # the same as on the PC; so https://<address>:{{ public_https_port }} also works in the LAN
+    bind *:{{ public_https_port }}
+    default_backend web_tls
+
+# HTTPS group: Traefik (port 443) on the 2 k3s nodes, then the other sites as fallback
+backend web_tls
+    balance roundrobin
+    # Same health check, over HTTPS on port 443 of the node
+    option httpchk
+    http-check send meth GET uri /style.css
+    http-check expect status 200
+{% for h in groups['k3s'] %}
+    server {{ h }} {{ hostvars[h].ansible_host }}:443 check check-ssl verify none
+{% endfor %}
+    # No web VM fallback here: it has no certificate
+{% for s in remote_sites %}
+    # VIP of {{ s.name }} (through IPsec): its certificate also contains {{ app_domain }}
+    server {{ s.name }} {{ s.vip }}:443 check check-ssl verify none backup
+{% endfor %}
+
+# Monitoring: metrics for Prometheus (/metrics) and statistics page (/stats)
+frontend stats
+    # Here HAProxy reads HTTP (http mode), unlike the other entries
+    mode http
+    bind *:{{ haproxy_stats_port }}
+    # Prometheus exporter built into HAProxy (2.4 and later)
+    http-request use-service prometheus-exporter if { path /metrics }
+    # Web page: live UP/DOWN state of each server
+    stats enable
+    stats uri /stats
+    stats refresh 10s
+
+# MySQL entry
+frontend db_in
+    # Listens on all local IPs, port 3306
+    bind *:{{ haproxy_db_port }}
+    # Sends everything to the MySQL group
+    default_backend db_servers
+
+# MySQL group
+backend db_servers
+    # Local database (site A): used first
+    server db1 {{ db_ip }}:3306 check
+    # Site C database: used only if db1 fails
+    server db2 10.30.30.8:3306 check backup
+    # Site B database: used only if db1 and db2 fail
+    server db3 10.15.15.8:3306 check backup

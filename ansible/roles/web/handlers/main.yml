@@ -1,0 +1,5 @@
+# Restarts Nginx to apply the new config
+- name: Redemarrer Nginx
+  service:
+    name: nginx
+    state: restarted

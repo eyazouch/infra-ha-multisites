@@ -1,0 +1,3 @@
+# Default values of the role
+# Listens only on the site LAN IP
+mysql_bind_address: "{{ db_ip }}"

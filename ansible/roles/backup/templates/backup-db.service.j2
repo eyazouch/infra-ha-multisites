@@ -1,0 +1,20 @@
+# Backup of the {{ db_name }} database: one run = one backup (started by backup-db.timer)
+[Unit]
+Description=Sauvegarde de la base {{ db_name }}
+# Only if MariaDB is running
+After=mariadb.service
+Requires=mariadb.service
+
+[Service]
+# oneshot: the service does its job then stops
+Type=oneshot
+# Linux user without root rights: MariaDB recognizes it as the "backup" account (read-only)
+User=backup
+Group=vagrant
+ExecStart=/usr/local/bin/backup-db.sh
+# ONLY after a SUCCESSFUL backup: publish the state for Prometheus
+# ("+": this command runs as root, to write into the node-exporter folder)
+ExecStartPost=+/usr/local/bin/backup-metric.sh
+# Low priority: does not slow down the database during the dump
+Nice=10
+IOSchedulingClass=idle

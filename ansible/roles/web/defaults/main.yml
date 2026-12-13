@@ -1,0 +1,4 @@
+# List of PHP pages to deploy
+web_pages: [login.php, logout.php, index.php, edit.php, delete.php]
+# PHP version of Debian 12 (php-fpm socket and service)
+php_version: "8.2"

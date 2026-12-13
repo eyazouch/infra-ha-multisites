@@ -1,0 +1,53 @@
+<?php
+// Loads the connection
+require 'config.php';
+// Requires login
+auth();
+// If the edit form is submitted
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Checks the CSRF token
+    check();
+    // Updates the student (prepared statement)
+    $pdo->prepare('UPDATE etudiants SET nom=?, prenom=?, email=?, filiere=? WHERE cin=?')
+        ->execute([$_POST['nom'], $_POST['prenom'], $_POST['email'], $_POST['filiere'], $_POST['cin']]);
+    // Back to the list
+    header('Location: index.php'); exit;
+}
+// Reads the student to edit
+$s = $pdo->prepare('SELECT * FROM etudiants WHERE cin = ?');
+// Runs with the CIN from the URL
+$s->execute([$_GET['cin'] ?? '']);
+// Fetches the row
+$r = $s->fetch(PDO::FETCH_ASSOC);
+// Not found: stop
+if (!$r) { die('Étudiant introuvable'); }
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modifier un étudiant</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="navbar"><h1>Gestion des étudiants</h1><a class="btn btn-light btn-sm" href="index.php">Retour à la liste</a></nav><!-- Bar with a back link -->
+  <div class="container" style="max-width:700px">
+    <section class="card">
+      <h2>Modifier l'étudiant <?= h($r['cin']) ?></h2>
+      <form method="post">
+        <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><!-- Anti-CSRF token -->
+        <input type="hidden" name="cin" value="<?= h($r['cin']) ?>"><!-- CIN cannot be changed -->
+        <div class="grid">
+          <div><label>Nom</label><input name="nom" value="<?= h($r['nom']) ?>" required></div>
+          <div><label>Prénom</label><input name="prenom" value="<?= h($r['prenom']) ?>" required></div>
+          <div><label>Email</label><input name="email" type="email" value="<?= h($r['email']) ?>" required></div>
+          <div><label>Filière</label><input name="filiere" value="<?= h($r['filiere']) ?>" required></div>
+        </div>
+        <button class="btn btn-primary">Enregistrer</button>
+        <a class="btn btn-light" href="index.php">Annuler</a><!-- Cancels without saving -->
+      </form>
+    </section>
+  </div>
+</body>
+</html>
